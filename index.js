@@ -18,13 +18,6 @@ const groq = new Groq({
 
 console.log("GROQ OK");
 
-console.log(
-    "TOKEN TELEGRAM:",
-    process.env.TELEGRAM_BOT_TOKEN
-        ? "ENCONTRADO"
-        : "NO ENCONTRADO"
-);
-
 if (!process.env.TELEGRAM_BOT_TOKEN) {
     throw new Error("TELEGRAM_BOT_TOKEN no configurado");
 }
@@ -36,115 +29,309 @@ const bot = new TelegramBot(
 
 console.log("BOT CREADO");
 
-// Ruta de prueba
+const PORT = process.env.PORT || 3000;
+
+/* =====================================================
+   FUNCIONES DE BASE DE DATOS
+===================================================== */
+
+async function getOrCreateUser(msg) {
+
+    const telegramId = msg.from.id;
+    const nombre = msg.from.first_name || "Daniel";
+
+    let result = await pool.query(
+        `
+        SELECT *
+        FROM users
+        WHERE telegram_id = $1
+        `,
+        [telegramId]
+    );
+
+    if (result.rows.length > 0) {
+        return result.rows[0];
+    }
+
+    result = await pool.query(
+        `
+        INSERT INTO users
+        (telegram_id, nombre)
+        VALUES ($1,$2)
+        RETURNING *
+        `,
+        [telegramId, nombre]
+    );
+
+    return result.rows[0];
+}
+
+/* =====================================================
+   RUTA WEB
+===================================================== */
+
 app.get("/", (req, res) => {
     res.send("Daniel Assistant AI funcionando");
 });
 
-// Ruta del asistente
+/* =====================================================
+   API
+===================================================== */
+
 app.post("/ask", async (req, res) => {
+
     try {
+
         const question = req.body?.question;
 
         if (!question) {
             return res.status(400).json({
-                error: "Missing question",
+                error: "Missing question"
             });
         }
 
-        console.log("PREGUNTA API:", question);
+        const completion =
+            await groq.chat.completions.create({
 
-        const completion = await groq.chat.completions.create({
-            model: "llama-3.1-8b-instant",
-            messages: [
-                {
-                    role: "system",
-                    content:
-                        "Eres Danicode AI, el asistente personal de Daniel. Responde de forma útil, clara y directa.",
-                },
-                {
-                    role: "user",
-                    content: question,
-                },
-            ],
-        });
+                model: "llama-3.1-8b-instant",
+
+                messages: [
+                    {
+                        role: "system",
+                        content:
+                            "Eres Danicode AI, el asistente personal de Daniel. Responde claro y directo."
+                    },
+                    {
+                        role: "user",
+                        content: question
+                    }
+                ]
+            });
 
         res.json({
-            answer: completion.choices[0].message.content,
+            answer:
+                completion.choices[0].message.content
         });
 
     } catch (error) {
-        console.error("GROQ ERROR:", error);
+
+        console.error(error);
 
         res.status(500).json({
-            error: error.message,
+            error: error.message
         });
     }
 });
 
-// Telegram
+/* =====================================================
+   TELEGRAM
+===================================================== */
+
 bot.on("message", async (msg) => {
-    console.log("MENSAJE RECIBIDO:", msg.text);
 
     try {
+
         const chatId = msg.chat.id;
-        const question = msg.text;
+        const text = msg.text;
 
-        if (!question) return;
+        if (!text) return;
 
-        const completion = await groq.chat.completions.create({
-            model: "llama-3.1-8b-instant",
-            messages: [
-                {
-                    role: "system",
-                    content:
-                        "Eres Danicode AI, el asistente personal de Daniel. Responde de forma útil, clara y directa.",
-                },
-                {
-                    role: "user",
-                    content: question,
-                },
-            ],
-        });
+        console.log("MENSAJE:", text);
+
+        const user =
+            await getOrCreateUser(msg);
+
+        /* ==========================================
+           GUARDAR MEMORIA
+        ========================================== */
+
+        if (text.startsWith("/recordar ")) {
+
+            const memory =
+                text.replace("/recordar ", "");
+
+            await pool.query(
+                `
+                INSERT INTO memories
+                (user_id, content)
+                VALUES ($1,$2)
+                `,
+                [user.id, memory]
+            );
+
+            await bot.sendMessage(
+                chatId,
+                "Memoria guardada correctamente."
+            );
+
+            return;
+        }
+
+        /* ==========================================
+           VER MEMORIAS
+        ========================================== */
+
+        if (text === "/memorias") {
+
+            const memories =
+                await pool.query(
+                    `
+                    SELECT *
+                    FROM memories
+                    WHERE user_id = $1
+                    ORDER BY created_at DESC
+                    LIMIT 20
+                    `,
+                    [user.id]
+                );
+
+            if (
+                memories.rows.length === 0
+            ) {
+
+                await bot.sendMessage(
+                    chatId,
+                    "No tengo memorias guardadas."
+                );
+
+                return;
+            }
+
+            let response =
+                "Memorias recientes:\n\n";
+
+            memories.rows.forEach(
+                (memory, index) => {
+
+                    response +=
+                        `${index + 1}. ${memory.content}\n`;
+                }
+            );
+
+            await bot.sendMessage(
+                chatId,
+                response
+            );
+
+            return;
+        }
+
+        /* ==========================================
+           IA NORMAL
+        ========================================== */
+
+        const recentMemories =
+            await pool.query(
+                `
+                SELECT content
+                FROM memories
+                WHERE user_id = $1
+                ORDER BY created_at DESC
+                LIMIT 10
+                `,
+                [user.id]
+            );
+
+        const memoryText =
+            recentMemories.rows
+                .map(
+                    m => `- ${m.content}`
+                )
+                .join("\n");
+
+        const completion =
+            await groq.chat.completions.create({
+
+                model:
+                    "llama-3.1-8b-instant",
+
+                messages: [
+                    {
+                        role: "system",
+                        content: `
+Eres Jarvis, el asistente personal de Daniel.
+
+Información conocida:
+
+${memoryText}
+
+Reglas:
+- Trata a Daniel con respeto.
+- Puedes llamarlo "Señor Daniel".
+- Sé organizado y profesional.
+- Si no sabes algo, dilo.
+- No inventes información.
+`
+                    },
+                    {
+                        role: "user",
+                        content: text
+                    }
+                ]
+            });
 
         const answer =
-            completion.choices[0].message.content;
+            completion.choices[0]
+                .message.content;
 
-        console.log("RESPUESTA GENERADA");
-
-        await bot.sendMessage(chatId, answer);
-
-        console.log("RESPUESTA ENVIADA");
+        await bot.sendMessage(
+            chatId,
+            answer
+        );
 
     } catch (error) {
-        console.error("TELEGRAM ERROR:", error);
+
+        console.error(
+            "ERROR TELEGRAM:",
+            error
+        );
+
+        await bot.sendMessage(
+            msg.chat.id,
+            "Ha ocurrido un error temporal."
+        );
     }
 });
 
-bot.on("polling_error", (error) => {
-    console.error("POLLING ERROR:", error.message);
-});
-
-const PORT = process.env.PORT || 3000;
+/* =====================================================
+   POSTGRES TEST
+===================================================== */
 
 (async () => {
+
     try {
-        const result = await pool.query(
-            "SELECT NOW()"
-        );
+
+        const result =
+            await pool.query(
+                "SELECT NOW()"
+            );
 
         console.log(
             "POSTGRES CONECTADO:",
             result.rows[0]
         );
+
     } catch (error) {
+
         console.error(
             "ERROR POSTGRES:",
             error
         );
     }
+
 })();
 
+bot.on("polling_error", (error) => {
+
+    console.error(
+        "POLLING ERROR:",
+        error.message
+    );
+});
+
 app.listen(PORT, () => {
-    console.log(`SERVER RUNNING ON PORT ${PORT}`);
+
+    console.log(
+        `SERVER RUNNING ON PORT ${PORT}`
+    );
 });
