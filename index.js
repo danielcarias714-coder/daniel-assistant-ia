@@ -4,6 +4,7 @@ import cors from "cors";
 import { Groq } from "groq-sdk";
 import TelegramBot from "node-telegram-bot-api";
 import pool from "./database/db.js";
+import { startScheduler } from "./scheduler.js";
 
 const app = express();
 
@@ -334,4 +335,6 @@ app.listen(PORT, () => {
     console.log(
         `SERVER RUNNING ON PORT ${PORT}`
     );
+
+    startScheduler(bot);
 });

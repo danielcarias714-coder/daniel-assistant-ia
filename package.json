@@ -8,9 +8,11 @@
   },
   "dependencies": {
     "cors": "^2.8.6",
+    "dayjs": "^1.11.21",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "groq-sdk": "^1.2.1",
+    "node-cron": "^4.2.1",
     "node-telegram-bot-api": "^0.67.0",
     "openai": "^6.39.0",
     "pg": "^8.21.0"
