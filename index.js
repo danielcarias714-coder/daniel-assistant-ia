@@ -219,42 +219,37 @@ bot.on("message", async (msg) => {
         }
 
         /* ==========================================
-           GUARDAR MEMORIA
+       CREAR RECORDATORIO
         ========================================== */
 
-        if (text.startsWith("/recordar ")) {
+        if (text.startsWith("/recordatorio ")) {
 
-            const memory =
-                text.replace("/recordar ", "");
+            const data =
+                text.replace("/recordatorio ", "");
 
-            if (text.startsWith("/recordatorio ")) {
+            const partes = data.split(" ");
 
-                const data =
-                    text.replace("/recordatorio ", "");
+            if (partes.length < 3) {
 
-                const partes = data.split(" ");
+                await bot.sendMessage(
+                    chatId,
+                    "Uso:\n/recordatorio YYYY-MM-DD HH:mm Mensaje"
+                );
 
-                if (partes.length < 3) {
+                return;
+            }
 
-                    await bot.sendMessage(
-                        chatId,
-                        "Uso:\n/recordatorio YYYY-MM-DD HH:mm Mensaje"
-                    );
+            const fecha = partes[0];
+            const hora = partes[1];
 
-                    return;
-                }
+            const titulo =
+                partes.slice(2).join(" ");
 
-                const fecha = partes[0];
-                const hora = partes[1];
+            const fechaCompleta =
+                `${fecha} ${hora}`;
 
-                const titulo =
-                    partes.slice(2).join(" ");
-
-                const fechaCompleta =
-                    `${fecha} ${hora}`;
-
-                await pool.query(
-                    `
+            await pool.query(
+                `
         INSERT INTO reminders
         (
             user_id,
@@ -270,20 +265,29 @@ bot.on("message", async (msg) => {
             false
         )
         `,
-                    [
-                        user.id,
-                        titulo,
-                        fechaCompleta
-                    ]
-                );
+                [
+                    user.id,
+                    titulo,
+                    fechaCompleta
+                ]
+            );
 
-                await bot.sendMessage(
-                    chatId,
-                    `Recordatorio creado:\n\n${titulo}\n${fechaCompleta}`
-                );
+            await bot.sendMessage(
+                chatId,
+                `Recordatorio creado:\n\n${titulo}\n${fechaCompleta}`
+            );
 
-                return;
-            }
+            return;
+        }
+
+        /* ==========================================
+           GUARDAR MEMORIA
+        ========================================== */
+
+        if (text.startsWith("/recordar ")) {
+
+            const memory =
+                text.replace("/recordar ", "");
 
             await pool.query(
                 `
