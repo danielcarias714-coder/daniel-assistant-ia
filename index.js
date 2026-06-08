@@ -128,6 +128,58 @@ app.post("/ask", async (req, res) => {
    TELEGRAM
 ===================================================== */
 
+async function analyzeMemory(text) {
+
+    const completion =
+        await groq.chat.completions.create({
+
+            model: "llama-3.1-8b-instant",
+
+            messages: [
+                {
+                    role: "system",
+                    content: `
+Analiza el mensaje.
+
+Responde únicamente:
+
+SI
+
+o
+
+NO
+
+Debes responder SI únicamente si el mensaje contiene:
+
+- información personal
+- estudios
+- trabajo
+- horarios
+- rutinas
+- salud
+- objetivos
+- familia
+- gustos
+- preferencias
+
+No expliques nada.
+`
+                },
+                {
+                    role: "user",
+                    content: text
+                }
+            ]
+        });
+
+    return completion
+        .choices[0]
+        .message
+        .content
+        .trim()
+        .toUpperCase();
+}
+
 bot.on("message", async (msg) => {
 
     try {
@@ -141,6 +193,30 @@ bot.on("message", async (msg) => {
 
         const user =
             await getOrCreateUser(msg);
+
+        const memoryDecision =
+            await analyzeMemory(text);
+
+        if (memoryDecision === "SI") {
+
+            await pool.query(
+                `
+        INSERT INTO memories
+        (user_id, memory, category)
+        VALUES ($1,$2,$3)
+        `,
+                [
+                    user.id,
+                    text,
+                    "auto"
+                ]
+            );
+
+            console.log(
+                "MEMORIA AUTOMATICA:",
+                text
+            );
+        }
 
         /* ==========================================
            GUARDAR MEMORIA
