@@ -152,11 +152,11 @@ bot.on("message", async (msg) => {
 
             await pool.query(
                 `
-                INSERT INTO memories
-                (user_id, content)
-                VALUES ($1,$2)
-                `,
-                [user.id, memory]
+            INSERT INTO memories
+            (user_id, memory, category)
+            VALUES ($1,$2,$3)
+            `,
+                [user.id, memory, "general"]
             );
 
             await bot.sendMessage(
@@ -204,7 +204,7 @@ bot.on("message", async (msg) => {
                 (memory, index) => {
 
                     response +=
-                        `${index + 1}. ${memory.content}\n`;
+                        `${index + 1}. ${memory.memory}\n`;
                 }
             );
 
@@ -223,7 +223,7 @@ bot.on("message", async (msg) => {
         const recentMemories =
             await pool.query(
                 `
-                SELECT content
+                SELECT memory
                 FROM memories
                 WHERE user_id = $1
                 ORDER BY created_at DESC
@@ -235,7 +235,7 @@ bot.on("message", async (msg) => {
         const memoryText =
             recentMemories.rows
                 .map(
-                    m => `- ${m.content}`
+                    m => `- ${m.memory}`
                 )
                 .join("\n");
 
