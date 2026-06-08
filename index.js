@@ -227,6 +227,64 @@ bot.on("message", async (msg) => {
             const memory =
                 text.replace("/recordar ", "");
 
+            if (text.startsWith("/recordatorio ")) {
+
+                const data =
+                    text.replace("/recordatorio ", "");
+
+                const partes = data.split(" ");
+
+                if (partes.length < 3) {
+
+                    await bot.sendMessage(
+                        chatId,
+                        "Uso:\n/recordatorio YYYY-MM-DD HH:mm Mensaje"
+                    );
+
+                    return;
+                }
+
+                const fecha = partes[0];
+                const hora = partes[1];
+
+                const titulo =
+                    partes.slice(2).join(" ");
+
+                const fechaCompleta =
+                    `${fecha} ${hora}`;
+
+                await pool.query(
+                    `
+        INSERT INTO reminders
+        (
+            user_id,
+            title,
+            reminder_time,
+            sent
+        )
+        VALUES
+        (
+            $1,
+            $2,
+            $3,
+            false
+        )
+        `,
+                    [
+                        user.id,
+                        titulo,
+                        fechaCompleta
+                    ]
+                );
+
+                await bot.sendMessage(
+                    chatId,
+                    `Recordatorio creado:\n\n${titulo}\n${fechaCompleta}`
+                );
+
+                return;
+            }
+
             await pool.query(
                 `
             INSERT INTO memories
